@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>司机助手 - 乘客热力导航</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--primary:#FF6B35;--dark:#1a1a2e;--card:#16213e;--text:#eee;--green:#00d4aa;--yellow:#ffd700;--red:#ff4757}
+body{background:var(--dark);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;height:100vh;overflow:hidden}
+
+/* Header */
+.header{background:var(--card);padding:12px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #333;position:relative;z-index:100}
+.header-left{display:flex;align-items:center;gap:10px}
+.logo{font-size:20px;font-weight:800;color:var(--primary)}
+.status-dot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 1.5s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(1.3)}}
+.status-text{font-size:12px;color:var(--green)}
+.header-right{display:flex;gap:8px}
+.btn-sm{padding:6px 12px;border-radius:20px;border:none;font-size:12px;cursor:pointer;font-weight:600}
+.btn-online{background:var(--green);color:#000}
+.btn-settings{background:#333;color:var(--text)}
+
+/* Stats Bar */
+.stats-bar{background:var(--card);padding:10px 16px;display:flex;gap:12px;overflow-x:auto;border-bottom:1px solid #333}
+.stat-card{background:#0f3460;border-radius:10px;padding:8px 14px;min-width:100px;text-align:center;flex-shrink:0}
+.stat-num{font-size:22px;font-weight:800;color:var(--primary)}
+.stat-label{font-size:10px;color:#aaa;margin-top:2px}
+.stat-card.green .stat-num{color:var(--green)}
+.stat-card.yellow .stat-num{color:var(--yellow)}
+
+/* Map Area */
+.map-container{position:relative;flex:1;background:#0d1b2a;overflow:hidden}
+#map-canvas{width:100%;height:100%;display:block}
+
+/* Floating Panel */
+.float-panel{position:absolute;bottom:0;left:0;right:0;background:var(--card);border-radius:20px 20px 0 0;padding:16px;max-height:55vh;overflow-y:auto;z-index:50;transition:transform .3s}
+.panel-handle{width:40px;height:4px;background:#444;border-radius:2px;margin:0 auto 14px}
+.panel-title{font-size:14px;font-weight:700;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.badge{background:var(--primary);color:#fff;border-radius:10px;padding:2px 8px;font-size:11px}
+
+/* Hot Zones List */
+.zone-list{display:flex;flex-direction:column;gap:8px}
+.zone-item{background:#0f3460;border-radius:12px;padding:12px;display:flex;align-items:center;gap:12px;cursor:pointer;transition:background .2s}
+.zone-item:active{background:#1a4a80}
+.zone-icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.zone-icon.hot{background:rgba(255,71,87,.2)}
+.zone-icon.warm{background:rgba(255,215,0,.2)}
+.zone-icon.cool{background:rgba(0,212,170,.2)}
+.zone-info{flex:1}
+.zone-name{font-size:14px;font-weight:600}
+.zone-detail{font-size:11px;color:#aaa;margin-top:3px}
+.zone-right{text-align:right}
+.zone-count{font-size:20px;font-weight:800;color:var(--primary)}
+.zone-unit{font-size:10px;color:#aaa}
+.zone-dist{font-size:11px;color:var(--green);margin-top:2px}
+.heat-bar{height:4px;border-radius:2px;margin-top:6px;background:#333}
+.heat-fill{height:100%;border-radius:2px;transition:width 1s}
+
+/* Navigate Button */
+.nav-btn{background:linear-gradient(135deg,var(--primary),#ff8c42);color:#fff;border:none;border-radius:12px;padding:10px 20px;font-size:13px;font-weight:700;cursor:pointer;width:100%;margin-top:8px}
+
+/* Competitor Panel */
+.comp-section{margin-top:14px}
+.comp-title{font-size:12px;color:#aaa;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.comp-list{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.comp-card{background:#1a1a3e;border-radius:10px;padding:10px 14px;min-width:110px;flex-shrink:0;text-align:center}
+.comp-name{font-size:11px;color:#aaa}
+.comp-num{font-size:18px;font-weight:800;margin:4px 0}
+.comp-trend{font-size:10px}
+.comp-trend.up{color:var(--red)}
+.comp-trend.down{color:var(--green)}
+
+/* Alert Toast */
+.toast{position:absolute;top:70px;left:50%;transform:translateX(-50%);background:var(--primary);color:#fff;padding:10px 20px;border-radius:20px;font-size:13px;font-weight:600;z-index:200;opacity:0;transition:opacity .3s;white-space:nowrap}
+.toast.show{opacity:1}
+
+/* Refresh indicator */
+.refresh-bar{position:absolute;top:0;left:0;height:2px;background:var(--green);transition:width .5s;z-index:150}
+
+/* Map Legend */
+.legend{position:absolute;top:10px;right:10px;background:rgba(22,33,62,.9);border-radius:10px;padding:10px;font-size:11px;z-index:60}
+.legend-item{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.legend-dot{width:10px;height:10px;border-radius:50%}
+
+/* Bottom Nav */
+.bottom-nav{background:var(--card);display:flex;border-top:1px solid #333;position:absolute;bottom:0;left:0;right:0;z-index:200}
+.nav-item{flex:1;padding:10px 0;text-align:center;cursor:pointer;font-size:10px;color:#666;transition:color .2s}
+.nav-item.active{color:var(--primary)}
+.nav-item .nav-icon{font-size:20px;display:block;margin-bottom:2px}
+
+/* Layout */
+.app{display:flex;flex-direction:column;height:100vh}
+.main-content{flex:1;position:relative;overflow:hidden;display:flex;flex-direction:column}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Header -->
+  <div class="header">
+    <div class="header-left">
+      <div class="logo">🚗 司机助手</div>
+      <div style="display:flex;align-items:center;gap:4px">
+        <div class="status-dot"></div>
+        <span class="status-text">实时更新中</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <button class="btn-sm btn-online" onclick="toggleOnline()">● 接单中</button>
+      <button class="btn-sm btn-settings" onclick="showSettings()">⚙️</button>
+    </div>
+  </div>
+
+  <!-- Stats Bar -->
+  <div class="stats-bar">
+    <div class="stat-card">
+      <div class="stat-num" id="totalPassengers">247</div>
+      <div class="stat-label">附近乘客</div>
+    </div>
+    <div class="stat-card green">
+      <div class="stat-num" id="hotZones">8</div>
+      <div class="stat-label">热点区域</div>
+    </div>
+    <div class="stat-card yellow">
+      <div class="stat-num" id="competitors">34</div>
+      <div class="stat-label">竞争司机</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" id="myOrders">12</div>
+      <div class="stat-label">今日订单</div>
+    </div>
+    <div class="stat-card green">
+      <div class="stat-num" id="income">¥386</div>
+      <div class="stat-label">今日收入</div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <div class="main-content">
+    <!-- Refresh Bar -->
+    <div class="refresh-bar" id="refreshBar" style="width:0%"></div>
+
+    <!-- Map Canvas -->
+    <div class="map-container" style="height:45vh">
+      <canvas id="map-canvas"></canvas>
+      <!-- Legend -->
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#ff4757"></div>超热 50+人</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#ffd700"></div>热门 20-50人</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#00d4aa"></div>一般 5-20人</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#4a90d9"></div>你的位置</div>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <!-- Float Panel -->
+    <div class="float-panel" id="floatPanel">
+      <div class="panel-handle"></div>
+      <div class="panel-title">
+        🔥 热点区域排行
+        <span class="badge" id="updateTime">刚刚更新</span>
+      </div>
+
+      <div class="zone-list" id="zoneList"></div>
+
+      <!-- Competitor Section -->
+      <div class="comp-section">
+        <div class="comp-title">🚕 各平台司机数量（附近3km）</div>
+        <div class="comp-list" id="compList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Nav -->
+  <div class="bottom-nav">
+    <div class="nav-item active"><span class="nav-icon">🗺️</span>热力图</div>
+    <div class="nav-item" onclick="showOrders()"><span class="nav-icon">📋</span>订单</div>
+    <div class="nav-item" onclick="showStats()"><span class="nav-icon">📊</span>统计</div>
+    <div class="nav-item" onclick="showProfile()"><span class="nav-icon">👤</span>我的</div>
+  </div>
+</div>
+
+<script>
+// ===== DATA =====
+var zones = [
+  {id:1, name:'虹桥火车站', icon:'🚄', type:'hot', x:.15, y:.25, count:89, base:80, dist:1.2, trend:'+12', desc:'高铁到站，大量乘客'},
+  {id:2, name:'人民广场', icon:'🏛️', type:'hot', x:.5, y:.4, count:67, base:60, dist:2.8, trend:'+8', desc:'商业中心，持续高需求'},
+  {id:3, name:'浦东机场', icon:'✈️', type:'hot', x:.82, y:.6, count:54, base:50, dist:8.5, trend:'+5', desc:'航班密集，乘客多'},
+  {id:4, name:'徐家汇商圈', icon:'🛍️', type:'warm', x:.35, y:.65, count:38, base:35, dist:3.1, trend:'+3', desc:'购物高峰期'},
+  {id:5, name:'陆家嘴金融区', icon:'🏢', type:'warm', x:.68, y:.35, count:31, base:28, dist:5.2, trend:'-2', desc:'下班高峰'},
+  {id:6, name:'静安寺', icon:'⛩️', type:'warm', x:.28, y:.3, count:24, base:22, dist:4.0, trend:'+1', desc:'旅游景点'},
+  {id:7, name:'复旦大学', icon:'🎓', type:'cool', x:.6, y:.2, count:18, base:15, dist:6.3, trend:'+4', desc:'学生放学'},
+  {id:8, name:'中山公园', icon:'🌳', type:'cool', x:.2, y:.55, count:12, base:10, dist:3.8, trend:'0', desc:'休闲区域'},
+];
+
+var competitors = [
+  {name:'滴滴', count:18, trend:'up', color:'#FF6B35'},
+  {name:'高德', count:9, trend:'down', color:'#00d4aa'},
+  {name:'美团', count:5, trend:'up', color:'#ffd700'},
+  {name:'曹操', count:2, trend:'down', color:'#4a90d9'},
+];
+
+var myPos = {x:.45, y:.5};
+var isOnline = true;
+var refreshProgress = 0;
+
+// ===== CANVAS MAP =====
+var canvas = document.getElementById('map-canvas');
+var ctx = canvas.getContext('2d');
+
+function resizeCanvas(){
+  var container = canvas.parentElement;
+  canvas.width = container.offsetWidth;
+  canvas.height = container.offsetHeight;
+  drawMap();
+}
+
+function drawMap(){
+  var W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+
+  // Background grid (city streets)
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  for(var i=0;i<W;i+=40){ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i,H);ctx.stroke();}
+  for(var j=0;j<H;j+=40){ctx.beginPath();ctx.moveTo(0,j);ctx.lineTo(W,j);ctx.stroke();}
+
+  // Main roads
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 3;
+  [[0,H*.4,W,H*.4],[0,H*.7,W,H*.7],[W*.3,0,W*.3,H],[W*.65,0,W*.65,H]].forEach(function(r){
+    ctx.beginPath();ctx.moveTo(r[0],r[1]);ctx.lineTo(r[2],r[3]);ctx.stroke();
+  });
+
+  // Heat zones
+  zones.forEach(function(z){
+    var px = z.x*W, py = z.y*H;
+    var radius = z.type==='hot'?70:z.type==='warm'?50:35;
+    var color = z.type==='hot'?'255,71,87':z.type==='warm'?'255,215,0':'0,212,170';
+    var grad = ctx.createRadialGradient(px,py,0,px,py,radius);
+    grad.addColorStop(0,'rgba('+color+',.5)');
+    grad.addColorStop(.5,'rgba('+color+',.2)');
+    grad.addColorStop(1,'rgba('+color+',0)');
+    ctx.beginPath();ctx.arc(px,py,radius,0,Math.PI*2);
+    ctx.fillStyle=grad;ctx.fill();
+
+    // Icon
+    ctx.font='18px serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(z.icon,px,py);
+
+    // Count badge
+    ctx.fillStyle='rgba(0,0,0,.7)';
+    ctx.beginPath();ctx.arc(px+14,py-14,12,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#fff';ctx.font='bold 10px sans-serif';
+    ctx.fillText(z.count,px+14,py-14);
+  });
+
+  // My position
+  var mx = myPos.x*W, my = myPos.y*H;
+  var grad2 = ctx.createRadialGradient(mx,my,0,mx,my,30);
+  grad2.addColorStop(0,'rgba(74,144,217,.6)');
+  grad2.addColorStop(1,'rgba(74,144,217,0)');
+  ctx.beginPath();ctx.arc(mx,my,30,0,Math.PI*2);ctx.fillStyle=grad2;ctx.fill();
+  ctx.beginPath();ctx.arc(mx,my,8,0,Math.PI*2);ctx.fillStyle='#4a90d9';ctx.fill();
+  ctx.beginPath();ctx.arc(mx,my,8,0,Math.PI*2);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
+  ctx.font='14px serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('🚗',mx,my);
+}
+
+// ===== RENDER ZONES =====
+function renderZones(){
+  var html='';
+  var sorted=[].concat(zones).sort(function(a,b){return b.count-a.count;});
+  sorted.forEach(function(z,i){
+    var pct=Math.min(100,Math.round(z.count/100*100));
+    var color=z.type==='hot'?'#ff4757':z.type==='warm'?'#ffd700':'#00d4aa';
+    html+='<div class="zone-item" onclick="navigateTo('+z.id+')">'
+      +'<div class="zone-icon '+z.type+'">'+z.icon+'</div>'
+      +'<div class="zone-info">'
+      +'<div class="zone-name">'+(i===0?'🔥 ':'')+(i===1?'⚡ ':'')+z.name+'</div>'
+      +'<div class="zone-detail">'+z.desc+'</div>'
+      +'<div class="heat-bar"><div class="heat-fill" style="width:'+pct+'%;background:'+color+'"></div></div>'
+      +'</div>'
+      +'<div class="zone-right">'
+      +'<div class="zone-count">'+z.count+'</div>'
+      +'<div class="zone-unit">人</div>'
+      +'<div class="zone-dist">'+z.dist+'km</div>'
+      +'</div>'
+      +'<button class="nav-btn" style="width:auto;padding:6px 12px;margin:0;font-size:11px">导航</button>'
+      +'</div>';
+  });
+  document.getElementById('zoneList').innerHTML=html;
+}
+
+function renderCompetitors(){
+  var html='';
+  competitors.forEach(function(c){
+    html+='<div class="comp-card">'
+      +'<div class="comp-name">'+c.name+'打车</div>'
+      +'<div class="comp-num" style="color:'+c.color+'">'+c.count+'</div>'
+      +'<div class="comp-trend '+(c.trend==='up'?'up':'down')+'">'
+      +(c.trend==='up'?'↑ 增加':'↓ 减少')+'</div>'
+      +'</div>';
+  });
+  document.getElementById('compList').innerHTML=html;
+}
+
+// ===== REAL-TIME UPDATE =====
+function updateData(){
+  // Animate refresh bar
+  refreshProgress=0;
+  var bar=document.getElementById('refreshBar');
+  var t=setInterval(function(){
+    refreshProgress+=5;
+    bar.style.width=refreshProgress+'%';
+    if(refreshProgress>=100){clearInterval(t);setTimeout(function(){bar.style.width='0%';},300);}
+  },50);
+
+  // Update zone counts
+  zones.forEach(function(z){
+    var delta=Math.floor(Math.random()*10)-3;
+    z.count=Math.max(5,z.count+delta);
+    z.trend=(delta>0?'+':'')+delta;
+  });
+
+  // Update stats
+  var total=zones.reduce(function(s,z){return s+z.count;},0);
+  document.getElementById('totalPassengers').textContent=total;
+  document.getElementById('hotZones').textContent=zones.filter(function(z){return z.count>20;}).length;
+
+  // Update competitors
+  competitors.forEach(function(c){
+    var d=Math.floor(Math.random()*4)-1;
+    c.count=Math.max(1,c.count+d);
+    c.trend=d>=0?'up':'down';
+  });
+  var totalComp=competitors.reduce(function(s,c){return s+c.count;},0);
+  document.getElementById('competitors').textContent=totalComp;
+
+  // Update time
+  var now=new Date();
+  document.getElementById('updateTime').textContent=now.getHours()+':'+String(now.getMinutes()).padStart(2,'0')+' 更新';
+
+  // Move my position slightly
+  myPos.x+=((Math.random()-.5)*.01);
+  myPos.y+=((Math.random()-.5)*.01);
+  myPos.x=Math.max(.1,Math.min(.9,myPos.x));
+  myPos.y=Math.max(.1,Math.min(.9,myPos.y));
+
+  drawMap();
+  renderZones();
+  renderCompetitors();
+
+  // Alert if hot zone nearby
+  var nearest=zones.filter(function(z){return z.dist<2&&z.count>30;});
+  if(nearest.length>0&&Math.random()>.7){
+    showToast('🔥 '+nearest[0].name+' 新增'+Math.floor(Math.random()*10+5)+'名乘客！');
+  }
+}
+
+function showToast(msg){
+  var t=document.getElementById('toast');
+  t.textContent=msg;t.classList.add('show');
+  setTimeout(function(){t.classList.remove('show');},3000);
+}
+
+function navigateTo(id){
+  var z=zones.find(function(x){return x.id===id;});
+  if(z)showToast('🗺️ 正在导航至 '+z.name+' ('+z.dist+'km)');
+}
+
+function toggleOnline(){
+  isOnline=!isOnline;
+  var btn=document.querySelector('.btn-online');
+  btn.textContent=isOnline?'● 接单中':'○ 已下线';
+  btn.style.background=isOnline?'var(--green)':'#666';
+  showToast(isOnline?'✅ 已上线，开始接单':'⏸️ 已下线');
+}
+
+function showSettings(){showToast('⚙️ 设置功能开发中');}
+function showOrders(){showToast('📋 今日已完成 12 单');}
+function showStats(){showToast('📊 本周收入 ¥2,847');}
+function showProfile(){showToast('👤 个人中心开发中');}
+
+// ===== INIT =====
+window.addEventListener('resize',resizeCanvas);
+resizeCanvas();
+renderZones();
+renderCompetitors();
+
+// Auto update every 8 seconds
+setInterval(updateData,8000);
+
+// Initial toast
+setTimeout(function(){showToast('📍 已定位，正在加载热力数据...');},500);
+setTimeout(function(){showToast('🔥 虹桥火车站 89人等待，距你1.2km！');},2500);
+</script>
+</body>
+</html>
